@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scientific Calculator</title>
+  <style>
+    /* ── Reset & base ─────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #1a1a2e;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+
+    /* ── Calculator shell ────────────────────────────────── */
+    .calc {
+      width: 380px;
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.06);
+      background: #16213e;
+    }
+
+    /* ── Display ─────────────────────────────────────────── */
+    .display {
+      background: #0f3460;
+      padding: 20px 24px 16px;
+    }
+
+    .display .expression {
+      min-height: 22px;
+      font-size: 14px;
+      color: #7ea8d8;
+      text-align: right;
+      word-break: break-all;
+      letter-spacing: .3px;
+    }
+
+    .display .result {
+      font-size: 44px;
+      font-weight: 300;
+      color: #e0e0e0;
+      text-align: right;
+      letter-spacing: -1px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      transition: font-size .1s;
+    }
+
+    .display .result.small  { font-size: 28px; }
+    .display .result.xsmall { font-size: 20px; }
+
+    /* ── Mode toggle ─────────────────────────────────────── */
+    .mode-toggle {
+      display: flex;
+      gap: 6px;
+      padding: 10px 14px 0;
+    }
+
+    .mode-btn {
+      flex: 1;
+      padding: 6px 0;
+      border: none;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      background: transparent;
+      color: #7ea8d8;
+      letter-spacing: .5px;
+      transition: background .2s, color .2s;
+    }
+
+    .mode-btn.active {
+      background: #0f3460;
+      color: #e94560;
+    }
+
+    /* ── Button grid ─────────────────────────────────────── */
+    .buttons {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1px;
+      background: #0d0d1a;
+      padding: 1px;
+    }
+
+    /* scientific row hides by default */
+    .sci-row { display: contents; }
+
+    /* ── Individual button ───────────────────────────────── */
+    button {
+      border: none;
+      cursor: pointer;
+      font-size: 18px;
+      font-weight: 500;
+      padding: 18px 0;
+      transition: background .12s, transform .08s, color .12s;
+      user-select: none;
+      color: #c9d6e3;
+      background: #1a2744;
+    }
+
+    button:active { transform: scale(.93); }
+
+    /* colour variants */
+    button.op   { color: #e94560; }   /* operators */
+    button.fn   { background: #162040; color: #7eb8e8; font-size: 14px; }
+    button.eq   { background: #e94560; color: #fff; font-size: 22px; }
+    button.eq:hover  { background: #ff6b81; }
+    button.clear     { color: #ff6b81; }
+    button.zero      { grid-column: span 2; }
+    button.mem  { background: #121c35; color: #9e9eb8; font-size: 14px; }
+
+    button:hover:not(.eq) { background: #243050; }
+
+    /* ── Shift (2nd) active state ────────────────────────── */
+    .shift-active button.fn { color: #ffc107; }
+
+    /* ── Angle mode indicator ────────────────────────────── */
+    .angle-indicator {
+      font-size: 11px;
+      color: #7ea8d8;
+      text-align: right;
+      padding: 4px 20px 2px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="calc" id="calc">
+
+  <!-- Display -->
+  <div class="display">
+    <div class="expression" id="expression"></div>
+    <div class="result" id="result">0</div>
+  </div>
+
+  <!-- Mode tabs -->
+  <div class="mode-toggle">
+    <button class="mode-btn active" id="btn-std" onclick="setMode('std')">STANDARD</button>
+    <button class="mode-btn"        id="btn-sci" onclick="setMode('sci')">SCIENTIFIC</button>
+  </div>
+
+  <div class="angle-indicator" id="angle-indicator" style="display:none">DEG</div>
+
+  <!-- Buttons -->
+  <div class="buttons" id="btn-grid">
+
+    <!-- ── Scientific rows (shown only in sci mode) ── -->
+    <div class="sci-row" id="sci-rows" style="display:contents">
+      <!-- row S1 -->
+      <button class="fn mem" data-action="mc"   title="Memory Clear">MC</button>
+      <button class="fn mem" data-action="mr"   title="Memory Recall">MR</button>
+      <button class="fn mem" data-action="ms"   title="Memory Store">MS</button>
+      <button class="fn mem" data-action="madd" title="Memory Add">M+</button>
+      <!-- row S2 -->
+      <button class="fn" data-action="shift"  id="btn-shift">2nd</button>
+      <button class="fn" data-action="pi">π</button>
+      <button class="fn" data-action="e_const">e</button>
+      <button class="fn" data-action="angle_toggle" id="btn-angle">DEG</button>
+      <!-- row S3 -->
+      <button class="fn" data-action="sin"  id="lbl-sin">sin</button>
+      <button class="fn" data-action="cos"  id="lbl-cos">cos</button>
+      <button class="fn" data-action="tan"  id="lbl-tan">tan</button>
+      <button class="fn" data-action="log"  id="lbl-log">log</button>
+      <!-- row S4 -->
+      <button class="fn" data-action="sqrt" id="lbl-sqrt">√</button>
+      <button class="fn" data-action="cbrt">∛</button>
+      <button class="fn" data-action="pow2">x²</button>
+      <button class="fn" data-action="ln"  id="lbl-ln">ln</button>
+      <!-- row S5 -->
+      <button class="fn" data-action="pow_n">xⁿ</button>
+      <button class="fn" data-action="inv">1/x</button>
+      <button class="fn" data-action="abs">|x|</button>
+      <button class="fn" data-action="factorial">n!</button>
+    </div>
+
+    <!-- ── Standard rows (always visible) ── -->
+    <!-- row 1 -->
+    <button class="clear" data-action="clear">AC</button>
+    <button class="fn"    data-action="sign">+/−</button>
+    <button class="fn"    data-action="percent">%</button>
+    <button class="op"    data-action="op" data-val="/">÷</button>
+    <!-- row 2 -->
+    <button data-action="digit" data-val="7">7</button>
+    <button data-action="digit" data-val="8">8</button>
+    <button data-action="digit" data-val="9">9</button>
+    <button class="op" data-action="op" data-val="*">×</button>
+    <!-- row 3 -->
+    <button data-action="digit" data-val="4">4</button>
+    <button data-action="digit" data-val="5">5</button>
+    <button data-action="digit" data-val="6">6</button>
+    <button class="op" data-action="op" data-val="-">−</button>
+    <!-- row 4 -->
+    <button data-action="digit" data-val="1">1</button>
+    <button data-action="digit" data-val="2">2</button>
+    <button data-action="digit" data-val="3">3</button>
+    <button class="op" data-action="op" data-val="+">+</button>
+    <!-- row 5 -->
+    <button class="zero" data-action="digit" data-val="0">0</button>
+    <button data-action="dot">.</button>
+    <button class="eq" data-action="equals">=</button>
+
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   State
+════════════════════════════════════════════════════════════ */
+const state = {
+  display: '0',       // what's shown in the result box
+  expression: '',     // what's shown in the smaller expression line
+  prevValue: null,    // left-hand operand
+  operator: null,     // pending operator
+  waitingForOperand: false,
+  mode: 'std',        // 'std' | 'sci'
+  angleMode: 'deg',   // 'deg' | 'rad'
+  shifted: false,     // 2nd pressed?
+  memory: 0,
+};
+
+/* ═══════════════════════════════════════════════════════════
+   DOM helpers
+════════════════════════════════════════════════════════════ */
+const $result     = document.getElementById('result');
+const $expression = document.getElementById('expression');
+const $calc       = document.getElementById('calc');
+const $sciRows    = document.getElementById('sci-rows');
+const $angleInd   = document.getElementById('angle-indicator');
+
+function updateDisplay() {
+  const txt = state.display;
+  $result.textContent = txt;
+  $result.className   = 'result' +
+    (txt.length > 14 ? ' xsmall' : txt.length > 10 ? ' small' : '');
+  $expression.textContent = state.expression;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   Mode
+════════════════════════════════════════════════════════════ */
+function setMode(m) {
+  state.mode = m;
+  document.getElementById('btn-std').classList.toggle('active', m === 'std');
+  document.getElementById('btn-sci').classList.toggle('active', m === 'sci');
+  $sciRows.style.display  = m === 'sci' ? 'contents' : 'none';
+  $angleInd.style.display = m === 'sci' ? 'block' : 'none';
+}
+
+/* ═══════════════════════════════════════════════════════════
+   Helpers
+════════════════════════════════════════════════════════════ */
+function toRad(deg) { return deg * Math.PI / 180; }
+function formatNum(n) {
+  if (!isFinite(n)) return isNaN(n) ? 'Error' : (n > 0 ? 'Infinity' : '-Infinity');
+  // avoid floating-point cruft
+  const s = parseFloat(n.toPrecision(12)).toString();
+  return s;
+}
+
+function currentValue() { return parseFloat(state.display) || 0; }
+
+function setDisplay(val) {
+  state.display = formatNum(val);
+  updateDisplay();
+}
+
+function applyOperator(op, a, b) {
+  switch (op) {
+    case '+': return a + b;
+    case '-': return a - b;
+    case '*': return a * b;
+    case '/': return b === 0 ? NaN : a / b;
+    case '^': return Math.pow(a, b);
+    default:  return b;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   Actions
+════════════════════════════════════════════════════════════ */
+function handleDigit(d) {
+  if (state.waitingForOperand) {
+    state.display = d;
+    state.waitingForOperand = false;
+  } else {
+    state.display = state.display === '0' ? d : state.display + d;
+  }
+  updateDisplay();
+}
+
+function handleDot() {
+  if (state.waitingForOperand) {
+    state.display = '0.';
+    state.waitingForOperand = false;
+  } else if (!state.display.includes('.')) {
+    state.display += '.';
+  }
+  updateDisplay();
+}
+
+function handleOp(op) {
+  const cur = currentValue();
+  if (state.operator && !state.waitingForOperand) {
+    const result = applyOperator(state.operator, state.prevValue, cur);
+    state.prevValue = result;
+    setDisplay(result);
+    state.expression = `${formatNum(result)} ${opSymbol(op)}`;
+  } else {
+    state.prevValue = cur;
+    state.expression = `${formatNum(cur)} ${opSymbol(op)}`;
+  }
+  state.operator = op;
+  state.waitingForOperand = true;
+  updateDisplay();
+}
+
+function handleEquals() {
+  if (!state.operator) return;
+  const cur = currentValue();
+  const result = applyOperator(state.operator, state.prevValue, cur);
+  state.expression = `${formatNum(state.prevValue)} ${opSymbol(state.operator)} ${formatNum(cur)} =`;
+  state.operator = null;
+  state.prevValue = null;
+  state.waitingForOperand = true;
+  setDisplay(result);
+}
+
+function opSymbol(op) {
+  return { '+': '+', '-': '−', '*': '×', '/': '÷', '^': '^' }[op] || op;
+}
+
+function handleClear() {
+  state.display = '0';
+  state.expression = '';
+  state.prevValue = null;
+  state.operator = null;
+  state.waitingForOperand = false;
+  updateDisplay();
+}
+
+function handleSign()    { setDisplay(currentValue() * -1); }
+function handlePercent() { setDisplay(currentValue() / 100); }
+
+/* ── Scientific functions ─────────────────────────────── */
+function applyFn(action) {
+  const x = currentValue();
+  const sh = state.shifted;
+  let result;
+
+  switch (action) {
+    case 'sin':    result = sh ? Math.asin(x) * (state.angleMode==='deg'?180/Math.PI:1)
+                               : Math.sin(state.angleMode==='deg' ? toRad(x) : x); break;
+    case 'cos':    result = sh ? Math.acos(x) * (state.angleMode==='deg'?180/Math.PI:1)
+                               : Math.cos(state.angleMode==='deg' ? toRad(x) : x); break;
+    case 'tan':    result = sh ? Math.atan(x) * (state.angleMode==='deg'?180/Math.PI:1)
+                               : Math.tan(state.angleMode==='deg' ? toRad(x) : x); break;
+    case 'log':    result = sh ? Math.pow(10, x) : Math.log10(x); break;
+    case 'ln':     result = sh ? Math.exp(x) : Math.log(x); break;
+    case 'sqrt':   result = sh ? x * x : Math.sqrt(x); break;
+    case 'cbrt':   result = Math.cbrt(x); break;
+    case 'pow2':   result = x * x; break;
+    case 'inv':    result = 1 / x; break;
+    case 'abs':    result = Math.abs(x); break;
+    case 'pi':     result = Math.PI; break;
+    case 'e_const':result = Math.E; break;
+    case 'pow_n':
+      // set up as operator
+      handleOp('^');
+      return;
+    case 'factorial': {
+      const n = Math.round(x);
+      if (n < 0 || n > 170) { result = NaN; break; }
+      let f = 1;
+      for (let i = 2; i <= n; i++) f *= i;
+      result = f;
+      break;
+    }
+    default: return;
+  }
+  state.expression = `${action}(${formatNum(x)}) =`;
+  state.waitingForOperand = true;
+  setDisplay(result);
+  if (sh) toggleShift(false);
+}
+
+/* ── Shift ─────────────────────────────────────────────── */
+function toggleShift(force) {
+  state.shifted = force !== undefined ? force : !state.shifted;
+  document.getElementById('btn-shift').style.color = state.shifted ? '#ffc107' : '';
+  $calc.classList.toggle('shift-active', state.shifted);
+  // relabel
+  document.getElementById('lbl-sin').textContent  = state.shifted ? 'sin⁻¹' : 'sin';
+  document.getElementById('lbl-cos').textContent  = state.shifted ? 'cos⁻¹' : 'cos';
+  document.getElementById('lbl-tan').textContent  = state.shifted ? 'tan⁻¹' : 'tan';
+  document.getElementById('lbl-log').textContent  = state.shifted ? '10ˣ'   : 'log';
+  document.getElementById('lbl-ln').textContent   = state.shifted ? 'eˣ'    : 'ln';
+  document.getElementById('lbl-sqrt').textContent = state.shifted ? 'x²'    : '√';
+}
+
+/* ── Angle mode ─────────────────────────────────────────── */
+function toggleAngle() {
+  state.angleMode = state.angleMode === 'deg' ? 'rad' : 'deg';
+  const lbl = state.angleMode.toUpperCase();
+  document.getElementById('btn-angle').textContent = lbl;
+  $angleInd.textContent = lbl;
+}
+
+/* ── Memory ─────────────────────────────────────────────── */
+function handleMemory(action) {
+  switch (action) {
+    case 'mc':   state.memory = 0; break;
+    case 'mr':   state.display = formatNum(state.memory); state.waitingForOperand = true; updateDisplay(); break;
+    case 'ms':   state.memory = currentValue(); break;
+    case 'madd': state.memory += currentValue(); break;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   Event delegation
+════════════════════════════════════════════════════════════ */
+document.getElementById('btn-grid').addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  const action = btn.dataset.action;
+  const val    = btn.dataset.val;
+
+  switch (action) {
+    case 'digit':        handleDigit(val); break;
+    case 'dot':          handleDot();      break;
+    case 'op':           handleOp(val);    break;
+    case 'equals':       handleEquals();   break;
+    case 'clear':        handleClear();    break;
+    case 'sign':         handleSign();     break;
+    case 'percent':      handlePercent();  break;
+    case 'shift':        toggleShift();    break;
+    case 'angle_toggle': toggleAngle();    break;
+    case 'mc': case 'mr': case 'ms': case 'madd': handleMemory(action); break;
+    default:             applyFn(action);  break;
+  }
+});
+
+/* ═══════════════════════════════════════════════════════════
+   Keyboard support
+════════════════════════════════════════════════════════════ */
+document.addEventListener('keydown', e => {
+  if (e.key >= '0' && e.key <= '9') handleDigit(e.key);
+  else if (e.key === '.')  handleDot();
+  else if (e.key === '+')  handleOp('+');
+  else if (e.key === '-')  handleOp('-');
+  else if (e.key === '*')  handleOp('*');
+  else if (e.key === '/')  { e.preventDefault(); handleOp('/'); }
+  else if (e.key === 'Enter' || e.key === '=') handleEquals();
+  else if (e.key === 'Backspace') {
+    if (state.display.length > 1 && !state.waitingForOperand)
+      state.display = state.display.slice(0, -1);
+    else
+      state.display = '0';
+    updateDisplay();
+  }
+  else if (e.key === 'Escape') handleClear();
+  else if (e.key === '%')      handlePercent();
+});
+
+/* ── Init ─────────────────────────────────────────────────── */
+setMode('std');
+updateDisplay();
+</script>
+</body>
+</html>
